@@ -1,0 +1,80 @@
+---
+title: "Probar la integración"
+description: "Haz pedidos de prueba en tu tienda y elige cómo termina el despacho"
+---
+
+Antes de operar con pedidos reales puedes probar tu integración de punta a punta: recibir el
+pedido, seguir el despacho con los webhooks y manejar los casos en que el despacho falla. Para eso
+haces pedidos en la tienda de tu **cuenta de pruebas**: cada pedido con despacho lo atiende un
+**repartidor de prueba**, que acepta, retira en tu local y entrega como lo haría uno real.
+
+<Note>
+  Un despacho de prueba no se cobra y nunca lo toma un repartidor real.
+</Note>
+
+## Qué necesitas
+
+- **Una cuenta de pruebas.** Los despachos de prueba solo están disponibles para cuentas que
+  todavía no están activas en Justo. Si tu cuenta ya opera, pide a tu contacto en Justo una
+  **cuenta de pruebas**: una cuenta inactiva con su propia tienda y sus propios locales.
+- **Los despachos de prueba habilitados.** Pide a tu contacto en Justo que los habilite para tu
+  cuenta de pruebas. Mientras no estén habilitados, el despacho se queda buscando repartidor.
+- **Un local que despache con Justo.** En el panel de tu cuenta, en la dirección del local, activa
+  **Activar despacho Justo en E-commerce**. Si el local despacha con su propia flota, el pedido no
+  pide repartidor a Justo y no hay despacho que seguir.
+- **Tu webhook configurado** para recibir
+  [`ecommerce.order.status.updated`](/docs/ecommerce/webhooks/orders/status-updated).
+
+## Cómo eliges el resultado
+
+En el checkout, en **Detalles de entrega (Dpto, Casa, Block)** de la dirección, escribe una de
+estas palabras. Puede ir junto al resto del texto, por ejemplo `Depto 705 #no-entregado`, y no
+importan las mayúsculas ni las tildes.
+
+| Palabra | Qué hace el repartidor de prueba |
+| --- | --- |
+| _(ninguna)_ | Acepta, retira en el local, viaja hasta el cliente y entrega. |
+| `#suelta` | Acepta y suelta el pedido. El despacho vuelve a buscar repartidor, otro lo acepta y lo entrega. |
+| `#no-entregado` | Retira y viaja hasta el cliente, pero no puede entregar: el despacho termina como no completado. |
+| `#devolucion` | Igual que `#no-entregado`, y el pedido vuelve al local. |
+
+<Tip>
+  Si compras con una dirección guardada, crea una por escenario con la misma calle y distinto
+  detalle (`Oficina #suelta`, `Oficina #no-entregado`, `Oficina #devolucion`). Así, en el checkout
+  solo eliges la dirección según lo que quieras probar.
+</Tip>
+
+## Qué recibes
+
+Cada cambio del despacho llega como un webhook
+[`ecommerce.order.status.updated`](/docs/ecommerce/webhooks/orders/status-updated) con el objeto
+`delivery`, igual que con un pedido real. El despacho trae `isDev: true` para que lo distingas.
+
+| Palabra | Estados del despacho (`delivery.status`) |
+| --- | --- |
+| _(ninguna)_ | `active` → `delivering` → `done` |
+| `#suelta` | `active` → `pending` → `active` → `delivering` → `done` |
+| `#no-entregado` | `active` → `delivering` → `Dispatch not completed`, con `uncompletedReason: "No se pudo contactar al cliente"` |
+| `#devolucion` | `active` → `delivering` → `Dispatch not completed`, con `uncompletedReason: "No se pudo contactar al cliente"` |
+
+`active` significa que hay un repartidor asignado y va camino al local, y `delivering` que ya
+retiró y va camino al cliente. Mientras tanto también recibes los eventos de llegada cerca del
+local y cerca del cliente. Un despacho completo toma unos minutos.
+
+## A tener en cuenta
+
+- **Una palabra por pedido.** Si escribes dos, vale la primera.
+- **Una palabra mal escrita se ignora** y el despacho termina entregado.
+- **Para probar otro escenario, haz un pedido nuevo.** Si repites la entrega de un pedido que
+  falló, la palabra sigue en la dirección y el despacho vuelve a fallar.
+- **Paga con un medio en línea.** Si el medio de pago obliga al repartidor a volver al local (por
+  ejemplo, datáfono), la falla ocurre en esa vuelta y no donde el cliente.
+- **Hasta 2 despachos de prueba a la vez.** Los demás esperan su turno.
+- El repartidor de prueba avanza en línea recta, no por calles.
+
+## Recorrido sugerido
+
+1. Haz un pedido con despacho sin palabra clave. Revisa que lleguen `active`, `delivering` y `done`.
+2. Repite con `#suelta`, `#no-entregado` y `#devolucion`, y revisa que tu sistema maneje cada caso.
+3. Cuando todo funcione, pasa a tu cuenta real. Ahí los pedidos los atienden repartidores reales y
+   las palabras clave no tienen efecto.
